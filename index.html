@@ -14,7 +14,10 @@
   p.sub{margin:0 0 1em;color:#4b635e}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
   input,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
-  input{width:100%;margin:4px 0 10px;padding:10px}
+  #login input{width:100%;margin:4px 0 10px;padding:10px}
+  .settings{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:14px 0;padding:12px;background:var(--bg);border-radius:8px}
+  .settings label{display:flex;flex-direction:column;font-size:.9rem;gap:4px}
+  .settings input{width:120px;padding:8px}
   button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
   button.alt{background:#fff;color:var(--ink)}
   button.danger{background:var(--red);border-color:var(--red)}
@@ -25,10 +28,11 @@
   .ponds{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
   .pond{position:relative;height:140px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;padding:0;color:var(--ink);text-align:left;cursor:default}
   .pond.pickable{cursor:pointer}
-  .pond .fill{position:absolute;left:0;right:0;bottom:0;background:var(--water);transition:height .4s}
-  .pond .label{position:relative;padding:10px 10px 0;font-weight:bold}
-  .pond .who{position:relative;padding:0 10px;font-size:.85rem}
-  .pond .count{position:absolute;right:10px;bottom:8px;font-size:1.8rem;color:#fff;font-weight:bold}
+  .pond.pickable:hover{border-color:var(--ink)}
+  .pond .fill{position:absolute;left:0;right:0;bottom:0;background:var(--water);transition:height .4s;pointer-events:none}
+  .pond .label{position:relative;padding:10px 10px 0;font-weight:bold;pointer-events:none}
+  .pond .who{position:relative;padding:0 10px;font-size:.85rem;pointer-events:none}
+  .pond .count{position:absolute;right:10px;bottom:8px;font-size:1.8rem;color:#fff;font-weight:bold;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.35)}
   .pond.red{border-color:var(--red)}
   .pond.red .fill{background:var(--red)}
   .pond.sel{outline:4px solid var(--accent);outline-offset:2px}
@@ -67,6 +71,7 @@
 
     <h2><span id="pondHead">Ponds</span> · Round <span id="round">–</span></h2>
     <div class="ponds" id="ponds"></div>
+    <div id="pondMsg" class="msg err"></div>
 
     <!-- student only -->
     <div id="student" class="hide">
@@ -93,6 +98,17 @@
           <button id="btnRestart" class="danger">Restart game</button>
           <span id="adminMsg"></span>
         </div>
+
+        <div class="settings">
+          <label>Max fish per pond
+            <input id="cfgMax" type="number" min="10" max="1000" step="1" value="50">
+          </label>
+          <label>Replenish multiplier (×)
+            <input id="cfgRate" type="number" min="1" max="10" step="0.1" value="2">
+          </label>
+          <button id="btnSaveCfg" class="alt">Save settings</button>
+        </div>
+
         <p id="submitted" class="sub" style="margin-top:12px"></p>
         <table id="students"></table>
       </div>
@@ -116,7 +132,7 @@ const firebaseConfig = {
 
 // The account with this username is the teacher. (Case and spaces don't matter.)
 const ADMIN_USERNAME = "Mr Egerhazi";
-const START = 40, MAX = 50, RED_BELOW = 10, POND_COUNT = 5;
+const START = 40, DEFAULT_MAX = 50, DEFAULT_RATE = 2, RED_BELOW = 10, POND_COUNT = 5;
 
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
@@ -127,9 +143,11 @@ const toEmail = u => toKey(u) + "@fishing.game";
 const ADMIN_KEY = toKey(ADMIN_USERNAME), ADMIN_EMAIL = toEmail(ADMIN_USERNAME);
 const stateRef = db.collection('game').doc('state');
 
-let me = null, state = null, players = {}, choicesMap = {}, amount = null;
+let me = null, state = null, players = {}, choicesMap = {}, amount = null, pickingPond = false;
 let unsubs = [], choiceUnsub = null, subRound = null, pendingName = "";
 const isAdmin = () => !!me && me.email === ADMIN_EMAIL;
+const getMax = s => (s && Number.isFinite(Number(s.maxFish)) && Number(s.maxFish) > 0) ? Number(s.maxFish) : DEFAULT_MAX;
+const getRate = s => (s && Number.isFinite(Number(s.replenishRate)) && Number(s.replenishRate) >= 1) ? Number(s.replenishRate) : DEFAULT_RATE;
 
 // ---------- auth ----------
 async function go(create) {
@@ -152,25 +170,37 @@ async function ensurePlayer(user) {
       const key = user.email.split('@')[0];
       await ref.set({ name: pendingName || key, key, total: 0, pond: null });
     }
-  } catch (e) { console.error(e); }
+  } catch (e) {
+    $('pondMsg').textContent = "Account setup error: " + e.message;
+  }
 }
 
 auth.onAuthStateChanged(async user => {
   unsubs.forEach(f => f()); unsubs = [];
   if (choiceUnsub) { choiceUnsub(); choiceUnsub = null; }
-  subRound = null; state = null; players = {}; choicesMap = {}; amount = null;
+  subRound = null; state = null; players = {}; choicesMap = {}; amount = null; pickingPond = false;
   me = user;
   $('login').classList.toggle('hide', !!user);
   $('game').classList.toggle('hide', !user);
   if (!user) return;
+  $('pondMsg').textContent = "";
   $('admin').classList.toggle('hide', !isAdmin());
   $('student').classList.toggle('hide', isAdmin());
   $('totalWrap').classList.toggle('hide', isAdmin());
   await ensurePlayer(user);
-  unsubs.push(stateRef.onSnapshot(s => { state = s.exists ? s.data() : null; watchChoices(); render(); showLast(); }));
+  unsubs.push(stateRef.onSnapshot(s => {
+    state = s.exists ? s.data() : null;
+    if (isAdmin() && state) {
+      if (document.activeElement !== $('cfgMax')) $('cfgMax').value = getMax(state);
+      if (document.activeElement !== $('cfgRate')) $('cfgRate').value = getRate(state);
+    }
+    watchChoices();
+    render();
+    showLast();
+  }, e => { $('pondMsg').textContent = e.message; }));
   unsubs.push(db.collection('players').onSnapshot(s => {
     players = {}; s.docs.forEach(d => players[d.id] = { id: d.id, ...d.data() }); render();
-  }));
+  }, e => { $('pondMsg').textContent = e.message; }));
 });
 
 // Teacher sees every pick this round; students only see their own.
@@ -190,6 +220,13 @@ function watchChoices() {
   }
 }
 
+// Event delegation on #ponds so live re-renders never drop a student's click
+$('ponds').onclick = e => {
+  const btn = e.target.closest('.pond.pickable');
+  if (!btn || pickingPond) return;
+  choosePond(+btn.dataset.i);
+};
+
 // ---------- render ----------
 function render() {
   if (!me) return;
@@ -197,34 +234,36 @@ function render() {
   const admin = isAdmin();
   const myPond = mine && Number.isInteger(mine.pond) ? mine.pond : null;
   const students = Object.values(players).filter(p => p.key !== ADMIN_KEY);
+  const maxFish = getMax(state);
 
   $('who').textContent = admin ? ADMIN_USERNAME + " (teacher)" : (mine ? mine.name : "");
   $('total').textContent = mine ? mine.total : 0;
   $('round').textContent = state ? state.round : "–";
-  $('pondHead').textContent = admin ? "Ponds" : myPond === null ? "Choose your pond" : `You fish in Pond ${myPond + 1}`;
+  $('pondHead').textContent = admin ? "Ponds" : myPond === null ? "Choose your pond (click one)" : `You fish in Pond ${myPond + 1}`;
 
   // pond tiles
   const canPick = !admin && myPond === null && !!state;
-  $('ponds').innerHTML = (state ? state.ponds : []).map((n, i) => {
-    const names = students.filter(p => p.pond === i);
-    return `<button class="pond ${n < RED_BELOW ? 'red' : ''} ${myPond === i ? 'sel' : ''} ${canPick ? 'pickable' : ''}" data-i="${i}" aria-label="Pond ${i + 1}, ${n} fish">
-      <div class="fill" style="height:${Math.min(100, n / MAX * 100)}%"></div>
-      <div class="label">Pond ${i + 1}</div><div class="who">${names.length} fishing</div>
-      <div class="count">${n}</div></button>`;
-  }).join('');
-  document.querySelectorAll('.pond').forEach(b => b.onclick = () => { if (canPick) choosePond(+b.dataset.i); });
-
   if (!state) {
     $('ponds').innerHTML = `<p class="sub">${admin ? 'Press “Restart game” to set up the ponds.' : 'Waiting for the teacher to start the game.'}</p>`;
+  } else {
+    $('ponds').innerHTML = state.ponds.map((n, i) => {
+      const names = students.filter(p => p.pond === i);
+      return `<button type="button" class="pond ${n < RED_BELOW ? 'red' : ''} ${myPond === i ? 'sel' : ''} ${canPick ? 'pickable' : ''}" data-i="${i}" aria-label="Pond ${i + 1}, ${n} fish">
+        <div class="fill" style="height:${Math.min(100, n / maxFish * 100)}%"></div>
+        <div class="label">Pond ${i + 1}</div><div class="who">${names.length} fishing</div>
+        <div class="count">${n}</div></button>`;
+    }).join('');
   }
 
   // student amount picker
   $('amtBlock').classList.toggle('hide', admin || myPond === null || !state);
-  $('amts').innerHTML = [1, 2, 3, 4, 5].map(n => `<button class="alt ${amount === n ? 'on' : ''}" data-n="${n}">${n}</button>`).join('');
+  $('amts').innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" class="alt ${amount === n ? 'on' : ''}" data-n="${n}">${n}</button>`).join('');
   document.querySelectorAll('#amts button').forEach(b => b.onclick = () => { amount = +b.dataset.n; render(); });
   $('btnFish').disabled = !(state && myPond !== null && amount);
   const c = choicesMap[me.uid];
-  if (!admin && c) $('fishMsg').textContent = `Locked in: ${c.amount} fish from Pond ${c.pond + 1}. You can change it until the round ends.`;
+  if (!admin) {
+    $('fishMsg').textContent = c ? `Locked in: ${c.amount} fish from Pond ${c.pond + 1}. You can change it until the round ends.` : "";
+  }
 
   // leaderboard
   $('board').innerHTML = students.sort((a, b) => b.total - a.total)
@@ -250,9 +289,15 @@ function render() {
 }
 
 async function choosePond(i) {
-  if (!confirm(`Fish in Pond ${i + 1}? You can't change this unless ${ADMIN_USERNAME} moves you.`)) return;
-  try { await db.collection('players').doc(me.uid).update({ pond: i }); }
-  catch (e) { alert(e.message); }
+  pickingPond = true;
+  $('pondMsg').textContent = "";
+  try {
+    await db.collection('players').doc(me.uid).set({ pond: i }, { merge: true });
+  } catch (e) {
+    $('pondMsg').textContent = "Could not pick pond: " + e.message;
+  } finally {
+    pickingPond = false;
+  }
 }
 
 $('btnFish').onclick = async () => {
@@ -277,10 +322,34 @@ async function showLast() {
 }
 
 // ---------- teacher actions ----------
+function readConfig() {
+  const maxFish = Math.max(10, Math.round(Number($('cfgMax').value) || DEFAULT_MAX));
+  const replenishRate = Math.max(1, Number($('cfgRate').value) || DEFAULT_RATE);
+  $('cfgMax').value = maxFish;
+  $('cfgRate').value = replenishRate;
+  return { maxFish, replenishRate };
+}
+
+$('btnSaveCfg').onclick = async () => {
+  const { maxFish, replenishRate } = readConfig();
+  $('adminMsg').textContent = "Saving…";
+  try {
+    const snap = await stateRef.get();
+    if (!snap.exists) {
+      $('adminMsg').textContent = "Press “Restart game” first to start Round 1.";
+      return;
+    }
+    const cappedPonds = snap.data().ponds.map(n => Math.min(maxFish, n));
+    await stateRef.update({ maxFish, replenishRate, ponds: cappedPonds });
+    $('adminMsg').textContent = `Saved (Max: ${maxFish}, Replenish: ${replenishRate}×).`;
+  } catch (e) { $('adminMsg').textContent = e.message; }
+};
+
 $('btnResolve').onclick = async () => {
   $('adminMsg').textContent = "Working…";
   try {
     const s = (await stateRef.get()).data();
+    const { maxFish, replenishRate } = readConfig();
     const ps = {};
     (await db.collection('players').get()).docs.forEach(d => ps[d.id] = d.data());
     const cs = await db.collection('choices').where('round', '==', s.round).get();
@@ -298,7 +367,7 @@ $('btnResolve').onclick = async () => {
       f.forEach(c => c.got = red ? Math.min(c.amount, share) : c.amount);
       const caught = f.reduce((a, c) => a + c.got, 0);
       results.push({ fishers: f.length, demand, caught, red });
-      next.push(Math.min(MAX, (fish - caught) * 2));            // double, capped at 50
+      next.push(Math.min(maxFish, Math.round((fish - caught) * replenishRate)));
     });
 
     const batch = db.batch();
@@ -306,22 +375,36 @@ $('btnResolve').onclick = async () => {
       batch.update(c.ref, { got: c.got, pond: c.pond });
       batch.update(db.collection('players').doc(c.uid), { total: firebase.firestore.FieldValue.increment(c.got) });
     });
-    batch.update(stateRef, { round: s.round + 1, ponds: next, last: { round: s.round, results } });
+    batch.update(stateRef, {
+      round: s.round + 1,
+      ponds: next,
+      maxFish,
+      replenishRate,
+      last: { round: s.round, results }
+    });
     await batch.commit();
     $('adminMsg').textContent = `Round ${s.round} done.`;
   } catch (e) { $('adminMsg').textContent = e.message; }
 };
 
 $('btnRestart').onclick = async () => {
-  if (!confirm("Restart the game? Ponds reset to 40, scores go to 0, and students pick a pond again. Accounts are kept.")) return;
+  if (!confirm("Restart the game? Ponds reset, scores go to 0, and students pick a pond again. Accounts are kept.")) return;
   $('adminMsg').textContent = "Restarting…";
   try {
+    const { maxFish, replenishRate } = readConfig();
+    const startFish = Math.min(START, maxFish);
     const ps = await db.collection('players').get();
     const cs = await db.collection('choices').get();
     const ops = [];
     ps.docs.forEach(d => { if (d.data().key !== ADMIN_KEY) ops.push(b => b.update(d.ref, { total: 0, pond: null })); });
     cs.docs.forEach(d => ops.push(b => b.delete(d.ref)));
-    ops.push(b => b.set(stateRef, { round: 1, ponds: Array(POND_COUNT).fill(START), last: null }));
+    ops.push(b => b.set(stateRef, {
+      round: 1,
+      ponds: Array(POND_COUNT).fill(startFish),
+      maxFish,
+      replenishRate,
+      last: null
+    }));
     for (let i = 0; i < ops.length; i += 400) {
       const b = db.batch(); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit();
     }
