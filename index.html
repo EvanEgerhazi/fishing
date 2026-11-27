@@ -49,9 +49,13 @@
 
   /* Oceans Grid */
   .ponds{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
-  .pond{position:relative;height:150px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;padding:0;color:var(--ink);text-align:left;cursor:default}
+  .pond{position:relative;height:150px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;padding:0;color:var(--ink);text-align:left;cursor:default;user-select:none}
   .pond.pickable{cursor:pointer}
   .pond.pickable:hover{border-color:var(--ink)}
+  .pond.admin-drag{cursor:grab}
+  .pond.admin-drag:active{cursor:grabbing}
+  .pond.dragging{opacity:.5}
+  .pond.drag-over{outline:4px dashed var(--accent);outline-offset:2px}
   .pond .fill{position:absolute;left:0;right:0;bottom:0;background:var(--water);transition:height .4s;pointer-events:none}
   .pond .label{position:relative;padding:10px 10px 0;font-weight:bold;font-size:.98rem;pointer-events:none}
   .pond .who{position:relative;padding:2px 10px;font-size:.82rem;pointer-events:none}
@@ -207,7 +211,7 @@ const OCEANS = [
   "Arctic Ocean"
 ];
 const POND_COUNT = OCEANS.length;
-const START = 40, DEFAULT_MAX = 50, DEFAULT_RATE = 2, DEFAULT_INTERVAL = 30, RED_BELOW = 10;
+const START = 40, DEFAULT_MAX = 50, DEFAULT_RATE = 2, DEFAULT_INTERVAL = 30, RED_BELOW = 10, DRAG_TRANSFER = 5;
 
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth(), db = firebase.firestore();
@@ -220,7 +224,7 @@ const stateRef = db.collection('game').doc('state');
 
 let me = null, state = null, players = {}, choicesMap = {}, votesMap = {};
 let unsubs = [], choiceUnsub = null, voteUnsub = null, subRound = null, subElec = null;
-let pendingName = "", pickingPond = false, resolvingRound = false, clockHandle = null;
+let pendingName = "", pickingPond = false, resolvingRound = false, clockHandle = null, dragFromIdx = null;
 
 const isAdmin = () => !!me && me.email === ADMIN_EMAIL;
 const isGov = () => !!me && !!state && state.governorUid === me.uid;
@@ -232,7 +236,7 @@ function getAllowedOceans(p) {
   if (!p || !Number.isInteger(p.pond)) return [];
   const raw = Array.isArray(p.allowedOceans) ? p.allowedOceans.filter(x => Number.isInteger(x) && x >= 0 && x < POND_COUNT) : [];
   const set = new Set(raw);
-  set.add(p.pond); // Always keep their current ocean checked
+  set.add(p.pond);
   return Array.from(set).sort((a, b) => a - b);
 }
 
@@ -267,7 +271,7 @@ auth.onAuthStateChanged(async user => {
   if (choiceUnsub) { choiceUnsub(); choiceUnsub = null; }
   if (voteUnsub) { voteUnsub(); voteUnsub = null; }
   if (clockHandle) { clearInterval(clockHandle); clockHandle = null; }
-  subRound = null; subElec = null; state = null; players = {}; choicesMap = {}; votesMap = {}; pickingPond = false;
+  subRound = null; subElec = null; state = null; players = {}; choicesMap = {}; votesMap = {}; pickingPond = false; dragFromIdx = null;
   me = user;
   $('login').classList.toggle('hide', !!user);
   $('game').classList.toggle('hide', !user);
@@ -360,7 +364,6 @@ function tickClock() {
     bar.classList.remove('paused');
     $('clockStatus').textContent = `Auto-fishing every ${getInterval(state)}s`;
     if (rem <= 0 && !resolvingRound) {
-      // Teacher triggers primary auto-resolve; fallback to Governor after 2s if teacher tab is backgrounded
       if (isAdmin() || (isGov() && Date.now() - Number(state.roundEndsAt) > 2000)) {
         resolveRound(true);
       }
@@ -368,12 +371,88 @@ function tickClock() {
   }
 }
 
-// Event delegation on #ponds so live re-renders never drop clicks
-$('ponds').onclick = e => {
+// Event delegation on #ponds for student clicks + teacher drag-and-drop fish transfer
+const pondsEl = $('ponds');
+pondsEl.onclick = e => {
   const btn = e.target.closest('.pond.pickable');
   if (!btn || pickingPond) return;
   chooseInitialOcean(+btn.dataset.i);
 };
+
+pondsEl.ondragstart = e => {
+  if (!isAdmin() || !state) return;
+  const tile = e.target.closest('.pond');
+  if (!tile) return;
+  dragFromIdx = +tile.dataset.i;
+  tile.classList.add('dragging');
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(dragFromIdx));
+  }
+};
+
+pondsEl.ondragover = e => {
+  if (!isAdmin() || dragFromIdx === null) return;
+  const tile = e.target.closest('.pond');
+  if (!tile) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  pondsEl.querySelectorAll('.pond').forEach(el => {
+    el.classList.toggle('drag-over', el === tile && +el.dataset.i !== dragFromIdx);
+  });
+};
+
+pondsEl.ondragleave = e => {
+  const tile = e.target.closest('.pond');
+  if (tile && !tile.contains(e.relatedTarget)) {
+    tile.classList.remove('drag-over');
+  }
+};
+
+pondsEl.ondrop = e => {
+  if (!isAdmin()) return;
+  const tile = e.target.closest('.pond');
+  pondsEl.querySelectorAll('.pond').forEach(el => el.classList.remove('drag-over', 'dragging'));
+  if (!tile) { dragFromIdx = null; return; }
+  e.preventDefault();
+  const fromIdx = dragFromIdx !== null ? dragFromIdx : Number(e.dataTransfer && e.dataTransfer.getData('text/plain'));
+  const toIdx = +tile.dataset.i;
+  dragFromIdx = null;
+  if (Number.isInteger(fromIdx) && Number.isInteger(toIdx) && fromIdx !== toIdx) {
+    transferFishBetweenOceans(fromIdx, toIdx, DRAG_TRANSFER);
+  }
+};
+
+pondsEl.ondragend = () => {
+  dragFromIdx = null;
+  pondsEl.querySelectorAll('.pond').forEach(el => el.classList.remove('drag-over', 'dragging'));
+};
+
+async function transferFishBetweenOceans(fromIdx, toIdx, amount) {
+  try {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(stateRef);
+      if (!snap.exists) return;
+      const s = snap.data();
+      const maxFish = getMax(s);
+      const ponds = s.ponds.map(v => Math.max(0, Number(v) || 0));
+      const available = ponds[fromIdx];
+      const room = Math.max(0, maxFish - ponds[toIdx]);
+      const moved = Math.min(amount, available, room);
+      if (moved <= 0) {
+        throw new Error(available <= 0
+          ? `${OCEANS[fromIdx]} has 0 fish to move.`
+          : `${OCEANS[toIdx]} is already at max capacity (${maxFish}).`);
+      }
+      ponds[fromIdx] = Math.max(0, ponds[fromIdx] - moved);
+      ponds[toIdx] = Math.min(maxFish, ponds[toIdx] + moved);
+      tx.update(stateRef, { ponds });
+      $('adminMsg').textContent = `Moved ${moved} fish from ${OCEANS[fromIdx]} to ${OCEANS[toIdx]}.`;
+    });
+  } catch (e) {
+    $('adminMsg').textContent = e.message;
+  }
+}
 
 // ---------- render ----------
 function render() {
@@ -389,9 +468,12 @@ function render() {
   $('govBadge').classList.toggle('hide', !gov);
   $('total').textContent = mine ? mine.total : 0;
   $('round').textContent = state ? state.round : "–";
-  $('pondHead').textContent = admin ? "Oceans" : myPond === null ? "Choose your starting ocean (click one)" : `Your current ocean: ${OCEANS[myPond]}`;
+  $('pondHead').textContent = admin
+    ? "Oceans (drag one ocean onto another to move 5 fish)"
+    : myPond === null
+      ? "Choose your starting ocean (click one)"
+      : `Your current ocean: ${OCEANS[myPond]}`;
 
-  // Pause button label
   if (admin) {
     $('btnPause').textContent = (state && state.paused) ? "Resume clock" : "Pause clock";
     $('btnPause').disabled = !state;
@@ -443,13 +525,14 @@ function render() {
   if (!state) {
     $('ponds').innerHTML = `<p class="sub">${admin ? 'Press “Restart game” to set up the five oceans.' : 'Waiting for the teacher to start the game.'}</p>`;
   } else {
-    $('ponds').innerHTML = state.ponds.map((n, i) => {
+    $('ponds').innerHTML = state.ponds.map((rawN, i) => {
+      const n = Math.max(0, Number(rawN) || 0);
       const names = students.filter(p => p.pond === i);
-      return `<button type="button" class="pond ${n < RED_BELOW ? 'red' : ''} ${myPond === i ? 'sel' : ''} ${canPickInitial ? 'pickable' : ''}" data-i="${i}" aria-label="${OCEANS[i]}, ${n} fish">
+      return `<div role="button" tabindex="0" ${admin ? 'draggable="true"' : ''} class="pond ${n < RED_BELOW ? 'red' : ''} ${myPond === i ? 'sel' : ''} ${canPickInitial ? 'pickable' : ''} ${admin ? 'admin-drag' : ''}" data-i="${i}" aria-label="${OCEANS[i]}, ${n} fish">
         <div class="fill" style="height:${Math.min(100, n / maxFish * 100)}%"></div>
         <div class="label">${OCEANS[i]}</div>
         <div class="who">${names.length} fishing</div>
-        <div class="count">${n}</div></button>`;
+        <div class="count">${n}</div></div>`;
     }).join('');
   }
 
@@ -463,7 +546,6 @@ function render() {
   document.querySelectorAll('#amts button').forEach(b => b.onclick = () => setAutoAmount(+b.dataset.n));
 
   if (!admin && myPond !== null && state) {
-    // Auto-initialize default choice of 1 if they haven't clicked yet this round
     if (!c && !mine._autoInitRound) {
       mine._autoInitRound = state.round;
       setAutoAmount(1, true);
@@ -643,7 +725,6 @@ async function showLast() {
     const res = m ? L.results[m.pond] : null;
     line += m ? ` — you fished <b>${OCEANS[m.pond]}</b> and got <b>${m.got ?? 0}</b> of ${m.amount} fish` : ' — you sat this one out';
 
-    // Show big red alert if their ocean was overfished
     if (m && res && res.red) {
       const missed = Math.max(0, (m.amount || 0) - (m.got || 0));
       const others = (res.fisherNames || []).filter(n => n !== m.name);
@@ -687,7 +768,7 @@ $('btnSaveCfg').onclick = async () => {
       return;
     }
     const cur = snap.data();
-    const cappedPonds = cur.ponds.map(n => Math.min(maxFish, n));
+    const cappedPonds = cur.ponds.map(n => Math.max(0, Math.min(maxFish, Number(n) || 0)));
     const updates = { maxFish, replenishRate, intervalSec, ponds: cappedPonds };
     if (cur.paused) updates.remainingMs = intervalSec * 1000;
     else updates.roundEndsAt = Date.now() + intervalSec * 1000;
@@ -757,7 +838,6 @@ async function resolveRound(autoTriggered) {
   try {
     const s = (await stateRef.get()).data();
     if (!s) return;
-    // Prevent double-resolve if timer already moved to next round
     if (autoTriggered && !s.paused && s.roundEndsAt && Date.now() < Number(s.roundEndsAt)) return;
 
     const maxFish = isAdmin() ? readConfig().maxFish : getMax(s);
@@ -770,13 +850,11 @@ async function resolveRound(autoTriggered) {
     const existingByUid = {};
     cs.docs.forEach(d => existingByUid[d.data().uid] = { ref: d.ref, ...d.data() });
 
-    // Every student currently in an ocean auto-fishes their selected number (default 1)
     const activeStudents = Object.values(ps).filter(p => p.key !== ADMIN_KEY && Number.isInteger(p.pond));
     const choices = activeStudents.map(p => {
       const ex = existingByUid[p.id];
       return {
         ref: ex ? ex.ref : db.collection('choices').doc(`${s.round}_${p.id}`),
-        isNew: !ex,
         round: s.round,
         uid: p.id,
         name: p.name,
@@ -785,7 +863,7 @@ async function resolveRound(autoTriggered) {
       };
     });
 
-  const results = [], next = [];
+    const results = [], next = [];
     s.ponds.forEach((rawFish, i) => {
       const fish = Math.max(0, Number(rawFish) || 0);
       const f = choices.filter(c => c.pond === i);
@@ -809,7 +887,6 @@ async function resolveRound(autoTriggered) {
     choices.forEach(c => {
       batch.set(c.ref, { round: c.round, uid: c.uid, name: c.name, pond: c.pond, amount: c.amount, got: c.got });
       batch.update(db.collection('players').doc(c.uid), { total: firebase.firestore.FieldValue.increment(c.got) });
-      // Carry their selected fishing number forward into the next round automatically
       batch.set(db.collection('choices').doc(`${s.round + 1}_${c.uid}`), {
         round: s.round + 1, uid: c.uid, name: c.name, pond: c.pond, amount: c.amount
       });
