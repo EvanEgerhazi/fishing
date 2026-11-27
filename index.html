@@ -785,14 +785,16 @@ async function resolveRound(autoTriggered) {
       };
     });
 
-    const results = [], next = [];
-    s.ponds.forEach((fish, i) => {
+  const results = [], next = [];
+    s.ponds.forEach((rawFish, i) => {
+      const fish = Math.max(0, Number(rawFish) || 0);
       const f = choices.filter(c => c.pond === i);
       const demand = f.reduce((a, c) => a + c.amount, 0);
-      const red = f.length > 0 && fish - demand < RED_BELOW;
+      const red = f.length > 0 && (fish - demand < RED_BELOW || demand > fish);
       const share = red ? Math.floor(fish / f.length) : null;
-      f.forEach(c => c.got = red ? Math.min(c.amount, share) : c.amount);
-      const caught = f.reduce((a, c) => a + c.got, 0);
+      f.forEach(c => c.got = red ? Math.max(0, Math.min(c.amount, share)) : Math.min(c.amount, fish));
+      const caught = Math.min(fish, f.reduce((a, c) => a + c.got, 0));
+      const remaining = Math.max(0, fish - caught);
       results.push({
         fishers: f.length,
         fisherNames: f.map(c => c.name),
@@ -800,7 +802,7 @@ async function resolveRound(autoTriggered) {
         caught,
         red
       });
-      next.push(Math.min(maxFish, Math.round((fish - caught) * replenishRate)));
+      next.push(Math.max(0, Math.min(maxFish, Math.round(remaining * replenishRate))));
     });
 
     const batch = db.batch();
