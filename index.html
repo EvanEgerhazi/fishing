@@ -133,14 +133,15 @@
       </div>
     </div>
 
-    <!-- GOVERNOR PERMITS TABLE -->
-    <div id="govPanel" class="hide">
-      <h2>Governor Controls — Ocean Travel Permits</h2>
-      <div class="card">
-        <p class="sub">Each student starts with one checkmark for their home ocean. Add checkmarks to let a student switch into other oceans (they will be notified immediately).</p>
-        <div style="overflow-x:auto"><table id="govTable"></table></div>
-      </div>
-    </div>
+<!-- GOVERNOR PERMITS TABLE -->
+ <div id="govPanel" class="hide">
+   <h2>Governor Controls — Ocean Travel Permits</h2>
+   <div class="card">
+     <p class="sub">Each student starts with one checkmark for their home ocean. Add checkmarks to let a student switch into other oceans (they will be notified immediately).</p>
+     <div id="govMsg" class="msg"></div>
+     <div style="overflow-x:auto"><table id="govTable"></table></div>
+   </div>
+ </div>
 
     <h2>Last round</h2>
     <div class="card" id="last">No rounds finished yet.</div>
@@ -685,13 +686,16 @@ async function togglePermit(studentUid, oceanIdx, allow) {
   if (allow) set.add(oceanIdx);
   else if (oceanIdx !== stu.pond) set.delete(oceanIdx);
   const arr = Array.from(set).sort((a, b) => a - b);
+  $('govMsg').textContent = "Saving permit…";
   try {
-    await db.collection('players').doc(studentUid).update({
+    await db.collection('players').doc(studentUid).set({
       allowedOceans: arr,
       permitNotified: arr.length > 1
-    });
+    }, { merge: true });
+    $('govMsg').textContent = `Updated ${stu.name}: can fish in ${arr.map(i => OCEANS[i]).join(', ')}.`;
   } catch (e) {
-    $('pondMsg').textContent = "Governor update failed: " + e.message;
+    $('govMsg').innerHTML = `<span class="err">Could not update permit: ${esc(e.message)}</span>`;
+    render();
   }
 }
 
