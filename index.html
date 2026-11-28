@@ -2,78 +2,122 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16302b">
+<meta name="color-scheme" content="light">
 <title>Five Oceans</title>
 <style>
-  :root{--bg:#eef3f1;--ink:#16302b;--water:#3f8f9b;--red:#c43b2f;--red-soft:#f6d9d5;--line:#c9d6d2;--card:#fff;--accent:#e0a526;--gov:#2b5c8f;--gov-soft:#e1ecf7}
+  :root{--bg:#eef3f1;--ink:#16302b;--water:#3f8f9b;--red:#c43b2f;--red-soft:#f6d9d5;--line:#c9d6d2;--card:#fff;--accent:#e0a526;--gov:#2b5c8f;--gov-soft:#e1ecf7;--muted:#4b635e}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
-  main{max-width:860px;margin:0 auto;padding:20px 16px 70px}
-  h1{font-size:2rem;margin:.3em 0 .1em}
-  h2{font-size:1.15rem;margin:1.5em 0 .5em}
-  p.sub{margin:0 0 1em;color:#4b635e}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
-  input,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif;-webkit-tap-highlight-color:transparent}
+  main{max-width:1040px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(70px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  h1{font-size:clamp(1.5rem,5vw,2rem);margin:.3em 0 .1em;line-height:1.2}
+  h2{font-size:1.15rem;margin:1.5em 0 .5em;line-height:1.3}
+  p.sub{margin:0 0 1em;color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-wrap:anywhere}
+
+  /* Inputs: 16px font stops iOS zooming on focus; 44px = comfortable touch target */
+  input,select{font:inherit;font-size:16px;padding:8px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  #login{max-width:440px;margin:0 auto}
   #login input{width:100%;margin:4px 0 10px;padding:10px}
   .settings{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:12px 0;padding:12px;background:var(--bg);border-radius:8px}
-  .settings label{display:flex;flex-direction:column;font-size:.88rem;gap:4px}
-  .settings input,.settings select{min-width:115px;padding:8px}
-  button{font:inherit;padding:9px 15px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+  .settings label{display:flex;flex-direction:column;font-size:.88rem;gap:4px;flex:1 1 140px}
+  .settings input,.settings select{width:100%;min-width:0;padding:8px}
+  button{font:inherit;min-height:44px;padding:9px 15px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer;touch-action:manipulation}
   button.alt{background:#fff;color:var(--ink)}
   button.danger{background:var(--red);border-color:var(--red)}
   button.govbtn{background:var(--gov);border-color:var(--gov);color:#fff}
   button:disabled{opacity:.4;cursor:default}
-  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  button:focus-visible,input:focus-visible,select:focus-visible,.pond:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 
-  /* Clock Banner */
-  .clockbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#16302b;color:#fff;padding:12px 16px;border-radius:10px;margin:12px 0}
+  /* Clock banner: sticks to the top so the countdown is always visible */
+  .clockbar{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;background:#16302b;color:#fff;padding:10px 16px;border-radius:10px;margin:12px 0;box-shadow:0 2px 8px rgba(0,0,0,.18)}
   .clockbar.paused{background:#5a4a28}
   .clocktime{font-size:1.75rem;font-weight:bold;font-variant-numeric:tabular-nums;letter-spacing:.5px}
   .clocksub{font-size:.9rem;opacity:.9}
 
-  /* Access / Switch Banner */
+  /* Access / switch banner */
   .accessbar{background:#fff;border:2px solid var(--water);border-radius:10px;padding:12px 14px;margin:10px 0}
   .accessbar.notified{border-color:var(--gov);background:var(--gov-soft)}
-  .switchbtns button{padding:6px 12px;font-size:.92rem}
+  .switchbtns button{padding:6px 12px;font-size:.95rem}
   .switchbtns button.current{background:var(--water);border-color:var(--water);color:#fff;font-weight:bold}
 
-  /* Overfished Big Red Alert */
+  /* Overfished alert */
   .redalert{background:var(--red-soft);border:2px solid var(--red);border-radius:12px;padding:16px;margin:14px 0;color:#6e1912}
-  .redalert .bignum{font-size:3rem;line-height:1.05;font-weight:bold;color:var(--red);margin:4px 0}
+  .redalert .bignum{font-size:clamp(2.4rem,12vw,3rem);line-height:1.05;font-weight:bold;color:var(--red);margin:4px 0}
   .redalert .collab{margin-top:8px;font-size:1rem;color:var(--ink)}
 
-  /* Election Box */
+  /* Election */
   .electionbox{background:var(--gov-soft);border:2px solid var(--gov);border-radius:10px;padding:14px;margin:12px 0}
 
-  /* Oceans Grid */
-  .ponds{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
-  .pond{position:relative;height:150px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;padding:0;color:var(--ink);text-align:left;cursor:default;user-select:none}
+  /* Oceans grid: 2 columns on phones, 3 on tablets, 5 across on desktop */
+  .ponds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .pond{position:relative;height:140px;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;padding:0;color:var(--ink);text-align:left;cursor:default;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .pond:last-child:nth-child(odd){grid-column:1/-1}
   .pond.pickable{cursor:pointer}
-  .pond.pickable:hover{border-color:var(--ink)}
   .pond.admin-drag{cursor:grab}
   .pond.admin-drag:active{cursor:grabbing}
   .pond.dragging{opacity:.5}
   .pond.drag-over{outline:4px dashed var(--accent);outline-offset:2px}
+  .pond.tapfrom{outline:4px solid var(--gov);outline-offset:2px}
   .pond .fill{position:absolute;left:0;right:0;bottom:0;background:var(--water);transition:height .4s;pointer-events:none}
   .pond .label{position:relative;padding:10px 10px 0;font-weight:bold;font-size:.98rem;pointer-events:none}
   .pond .who{position:relative;padding:2px 10px;font-size:.82rem;pointer-events:none}
-  .pond .count{position:absolute;right:10px;bottom:8px;font-size:1.8rem;color:#fff;font-weight:bold;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.4)}
+  .pond .count{position:absolute;right:10px;bottom:8px;font-size:1.8rem;line-height:1.1;color:#fff;font-weight:bold;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.4)}
   .pond.red{border-color:var(--red)}
   .pond.red .fill{background:var(--red)}
   .pond.sel{outline:4px solid var(--accent);outline-offset:2px}
+  @media (min-width:560px){.ponds{grid-template-columns:repeat(3,minmax(0,1fr))}.pond:last-child:nth-child(odd){grid-column:auto}}
+  @media (min-width:820px){.ponds{grid-template-columns:repeat(5,minmax(0,1fr))}.pond{height:160px}}
 
-  .amts button{min-width:52px;font-size:1.1rem;font-weight:bold}
+  /* Fish-per-round buttons: one row of five big tap targets */
+  .amts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-width:460px}
+  .amts button{min-height:56px;font-size:1.25rem;font-weight:bold;padding:0}
   .amts button.on{background:var(--accent);border-color:var(--ink);color:var(--ink)}
+
   .msg{min-height:1.4em;margin-top:8px}
   .err{color:var(--red)}
   table{width:100%;border-collapse:collapse}
-  td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+  td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
   td.center,th.center{text-align:center}
+  #last{overflow-x:auto}
+  #govTable{min-width:560px}
+  #govTable td:first-child,#govTable th:first-child{position:sticky;left:0;background:#fff;z-index:1;box-shadow:1px 0 0 var(--line)}
+  #govTable input[type=checkbox]{width:24px;height:24px;min-height:0;accent-color:var(--gov)}
   .badge{display:inline-block;background:var(--gov-soft);color:var(--gov);border:1px solid var(--gov);padding:1px 8px;border-radius:99px;font-size:.8rem;font-weight:bold;margin-left:6px}
-  .redtag{background:var(--red-soft);color:var(--red);padding:1px 8px;border-radius:99px;font-size:.85rem}
-  .hide{display:none}
+  .redtag{background:var(--red-soft);color:var(--red);padding:1px 8px;border-radius:99px;font-size:.85rem;white-space:nowrap}
+  .hide{display:none!important}
+
+  /* Toast (feedback that stays on screen even when the controls are scrolled away) */
+  #toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50;font-size:.95rem;text-align:center}
+  #toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media (hover:hover){
+    button:not(:disabled):hover{filter:brightness(1.12)}
+    .pond.pickable:hover{border-color:var(--ink)}
+  }
+
+  /* Phones */
+  @media (max-width:640px){
+    .clocktime{font-size:1.5rem}
+    .clockbar{padding:8px 14px}
+    #admin .row>button{flex:1 1 140px}
+    #adminMsg{flex-basis:100%}
+    .settings button{flex:1 1 140px}
+    /* Teacher student list becomes stacked cards instead of a cramped table */
+    #students,#students tbody{display:block}
+    #students tr.hdr{display:none}
+    #students tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+    #students td{display:block;border:0;padding:0}
+    #students td:first-child{grid-column:1/-1;font-weight:bold;font-size:1.05rem}
+    #students td:nth-child(2){grid-column:1/-1}
+    #students td[data-label]::before{content:attr(data-label);display:block;font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+    #students select{width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -83,8 +127,8 @@
 
   <!-- LOGIN -->
   <section id="login" class="card">
-    <label>Username<input id="user" autocomplete="username"></label>
-    <label>Password (6+ characters)<input id="pass" type="password" autocomplete="current-password"></label>
+    <label>Username<input id="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next"></label>
+    <label>Password (6+ characters)<input id="pass" type="password" autocomplete="current-password" enterkeyhint="go"></label>
     <div class="row">
       <button id="btnIn">Log in</button>
       <button id="btnUp" class="alt">Create account</button>
@@ -162,13 +206,13 @@
 
         <div class="settings">
           <label>Auto-fish interval (sec)
-            <input id="cfgInterval" type="number" min="5" max="600" step="1" value="30">
+            <input id="cfgInterval" type="number" inputmode="numeric" min="5" max="600" step="1" value="30">
           </label>
           <label>Max fish per ocean
-            <input id="cfgMax" type="number" min="10" max="1000" step="1" value="50">
+            <input id="cfgMax" type="number" inputmode="numeric" min="10" max="1000" step="1" value="50">
           </label>
           <label>Replenish multiplier (×)
-            <input id="cfgRate" type="number" min="1" max="10" step="0.1" value="2">
+            <input id="cfgRate" type="number" inputmode="decimal" min="1" max="10" step="0.1" value="2">
           </label>
           <button id="btnSaveCfg" class="alt">Save settings</button>
         </div>
@@ -188,6 +232,7 @@
     </div>
   </section>
 </main>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -223,9 +268,18 @@ const toEmail = u => toKey(u) + "@fishing.game";
 const ADMIN_KEY = toKey(ADMIN_USERNAME), ADMIN_EMAIL = toEmail(ADMIN_USERNAME);
 const stateRef = db.collection('game').doc('state');
 
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
 let me = null, state = null, players = {}, choicesMap = {}, votesMap = {};
 let unsubs = [], choiceUnsub = null, voteUnsub = null, subRound = null, subElec = null;
 let pendingName = "", pickingPond = false, resolvingRound = false, clockHandle = null, dragFromIdx = null;
+let autoInitRound = null, tapFrom = null, rafPending = false;
 
 const isAdmin = () => !!me && me.email === ADMIN_EMAIL;
 const isGov = () => !!me && !!state && state.governorUid === me.uid;
@@ -254,6 +308,7 @@ async function go(create) {
 $('btnIn').onclick = () => go(false);
 $('btnUp').onclick = () => go(true);
 $('btnOut').onclick = () => auth.signOut();
+$('pass').addEventListener('keydown', e => { if (e.key === 'Enter') go(false); });
 
 async function ensurePlayer(user) {
   const ref = db.collection('players').doc(user.uid);
@@ -272,7 +327,7 @@ auth.onAuthStateChanged(async user => {
   if (choiceUnsub) { choiceUnsub(); choiceUnsub = null; }
   if (voteUnsub) { voteUnsub(); voteUnsub = null; }
   if (clockHandle) { clearInterval(clockHandle); clockHandle = null; }
-  subRound = null; subElec = null; state = null; players = {}; choicesMap = {}; votesMap = {}; pickingPond = false; dragFromIdx = null;
+  subRound = null; subElec = null; state = null; players = {}; choicesMap = {}; votesMap = {}; pickingPond = false; dragFromIdx = null; autoInitRound = null; tapFrom = null;
   me = user;
   $('login').classList.toggle('hide', !!user);
   $('game').classList.toggle('hide', !user);
@@ -357,7 +412,8 @@ function tickClock() {
     return;
   }
   const rem = getRemainingMs();
-  $('clockTime').textContent = formatClock(rem);
+  const clockText = formatClock(rem);
+  if ($('clockTime').textContent !== clockText) $('clockTime').textContent = clockText;
   if (state.paused) {
     bar.classList.add('paused');
     $('clockStatus').textContent = "PAUSED by teacher";
@@ -375,10 +431,38 @@ function tickClock() {
 // Event delegation on #ponds for student clicks + teacher drag-and-drop fish transfer
 const pondsEl = $('ponds');
 pondsEl.onclick = e => {
-  const btn = e.target.closest('.pond.pickable');
-  if (!btn || pickingPond) return;
-  chooseInitialOcean(+btn.dataset.i);
+  const tile = e.target.closest('.pond');
+  if (!tile) return;
+  const idx = +tile.dataset.i;
+  if (isAdmin()) {
+    // Tap one ocean, then another, to move fish (touch-friendly alternative to dragging)
+    if (tapFrom === null) {
+      tapFrom = idx;
+      toast(`Move ${DRAG_TRANSFER} fish from ${OCEANS[idx]} to… (tap another ocean)`);
+    } else if (tapFrom === idx) {
+      tapFrom = null;
+    } else {
+      const from = tapFrom; tapFrom = null;
+      transferFishBetweenOceans(from, idx, DRAG_TRANSFER);
+    }
+    render();
+    return;
+  }
+  if (!tile.classList.contains('pickable') || pickingPond) return;
+  chooseInitialOcean(idx);
 };
+
+// Keyboard access: Enter / Space activates a focused ocean
+pondsEl.onkeydown = e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('pond')) {
+    e.preventDefault();
+    e.target.click();
+  }
+};
+
+// Re-render when a teacher dropdown closes (renders are skipped while one is open)
+$('students').addEventListener('focusout', () => render());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tickClock(); render(); } });
 
 pondsEl.ondragstart = e => {
   if (!isAdmin() || !state) return;
@@ -448,15 +532,24 @@ async function transferFishBetweenOceans(fromIdx, toIdx, amount) {
       ponds[fromIdx] = Math.max(0, ponds[fromIdx] - moved);
       ponds[toIdx] = Math.min(maxFish, ponds[toIdx] + moved);
       tx.update(stateRef, { ponds });
-      $('adminMsg').textContent = `Moved ${moved} fish from ${OCEANS[fromIdx]} to ${OCEANS[toIdx]}.`;
+      const doneMsg = `Moved ${moved} fish from ${OCEANS[fromIdx]} to ${OCEANS[toIdx]}.`;
+      $('adminMsg').textContent = doneMsg;
+      toast(doneMsg);
     });
   } catch (e) {
     $('adminMsg').textContent = e.message;
+    toast(e.message);
   }
 }
 
 // ---------- render ----------
 function render() {
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => { rafPending = false; doRender(); });
+}
+
+function doRender() {
   if (!me) return;
   const mine = players[me.uid];
   const admin = isAdmin();
@@ -470,7 +563,7 @@ function render() {
   $('total').textContent = mine ? mine.total : 0;
   $('round').textContent = state ? state.round : "–";
   $('pondHead').textContent = admin
-    ? "Oceans (drag one ocean onto another to move 5 fish)"
+    ? "Oceans — drag one onto another (or tap two) to move 5 fish"
     : myPond === null
       ? "Choose your starting ocean (click one)"
       : `Your current ocean: ${OCEANS[myPond]}`;
@@ -529,7 +622,7 @@ function render() {
     $('ponds').innerHTML = state.ponds.map((rawN, i) => {
       const n = Math.max(0, Number(rawN) || 0);
       const names = students.filter(p => p.pond === i);
-      return `<div role="button" tabindex="0" ${admin ? 'draggable="true"' : ''} class="pond ${n < RED_BELOW ? 'red' : ''} ${myPond === i ? 'sel' : ''} ${canPickInitial ? 'pickable' : ''} ${admin ? 'admin-drag' : ''}" data-i="${i}" aria-label="${OCEANS[i]}, ${n} fish">
+      return `<div role="button" tabindex="0" ${admin ? 'draggable="true"' : ''} class="pond ${n < RED_BELOW ? 'red' : ''} ${myPond === i ? 'sel' : ''} ${canPickInitial ? 'pickable' : ''} ${admin ? 'admin-drag' : ''} ${admin && tapFrom === i ? 'tapfrom' : ''}" data-i="${i}" aria-label="${OCEANS[i]}, ${n} fish">
         <div class="fill" style="height:${Math.min(100, n / maxFish * 100)}%"></div>
         <div class="label">${OCEANS[i]}</div>
         <div class="who">${names.length} fishing</div>
@@ -547,8 +640,8 @@ function render() {
   document.querySelectorAll('#amts button').forEach(b => b.onclick = () => setAutoAmount(+b.dataset.n));
 
   if (!admin && myPond !== null && state) {
-    if (!c && !mine._autoInitRound) {
-      mine._autoInitRound = state.round;
+    if (!c && autoInitRound !== state.round) {
+      autoInitRound = state.round;
       setAutoAmount(1, true);
     }
     $('fishMsg').innerHTML = `Set to auto-fish <b>${activeAmt}</b> fish from <b>${OCEANS[myPond]}</b> when the clock reaches 0:00.`;
@@ -587,7 +680,7 @@ function render() {
     const sorted = [...students].sort((a, b) => a.name.localeCompare(b.name));
     const govSel = $('cfgGov');
     const curGov = state ? (state.governorUid || '') : '';
-    govSel.innerHTML = `<option value="">No Governor</option>` +
+    if (document.activeElement !== govSel) govSel.innerHTML = `<option value="">No Governor</option>` +
       sorted.map(s => `<option value="${s.id}" ${curGov === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
 
     const elecOpen = !!(state && state.election && state.election.open);
@@ -602,17 +695,19 @@ function render() {
 
     const assigned = sorted.filter(p => Number.isInteger(p.pond));
     $('submitted').textContent = `${assigned.length} of ${sorted.length} students placed in an ocean.`;
-    $('students').innerHTML = `<tr><th>Student</th><th>Ocean</th><th>Auto-fish #</th><th>Total</th></tr>` + sorted.map(p => {
+    const studentsBusy = document.activeElement && document.activeElement.matches && document.activeElement.matches('#students select');
+    if (!studentsBusy) $('students').innerHTML = `<tr class="hdr"><th>Student</th><th>Ocean</th><th>Auto-fish #</th><th>Total</th></tr>` + sorted.map(p => {
       const amt = choicesMap[p.id] ? choicesMap[p.id].amount : 1;
       return `<tr><td>${esc(p.name)}${curGov === p.id ? '<span class="badge">Gov</span>' : ''}</td>
-        <td><select data-id="${p.id}">
+        <td data-label="Ocean"><select data-id="${p.id}" aria-label="Ocean for ${esc(p.name)}">
           <option value="">Unassigned</option>
           ${OCEANS.map((o, i) => `<option value="${i}" ${p.pond === i ? 'selected' : ''}>${o}</option>`).join('')}
         </select></td>
-        <td>${Number.isInteger(p.pond) ? amt : '–'}</td><td>${p.total}</td></tr>`;
+        <td data-label="Auto-fish #">${Number.isInteger(p.pond) ? amt : '–'}</td><td data-label="Total">${p.total}</td></tr>`;
     }).join('');
 
     document.querySelectorAll('#students select').forEach(sel => sel.onchange = () => {
+      sel.blur();
       const newPond = sel.value === '' ? null : +sel.value;
       const updateData = { pond: newPond };
       if (newPond !== null) {
